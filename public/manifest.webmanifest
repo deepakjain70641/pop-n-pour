@@ -1,0 +1,16 @@
+{
+  "name": "Pop & Pour",
+  "short_name": "Pop & Pour",
+  "description": "Order sparkling sodas, milk tea, boba & matcha — collect stamps for a free soda.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FBF5EA",
+  "theme_color": "#FBF5EA",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

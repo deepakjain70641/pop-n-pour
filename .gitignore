@@ -23,3 +23,8 @@ dist-ssr
 *.sln
 *.sw?
 .pnp-src.tgz
+
+
+# local helpers
+netlify-upload.zip
+sample-bill*.pdf

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChefHat, BarChart3, LogOut, Lock, KeyRound } from 'lucide-react';
 import { supabase } from './supabase';
-import { cls } from './ui';
+import { cls, unlockAudio } from './ui';
 import CustomerKiosk from './components/CustomerKiosk';
 import BaristaKDS from './components/BaristaKDS';
 import ManagementMIS from './components/ManagementMIS';
@@ -9,10 +9,11 @@ import ManagementMIS from './components/ManagementMIS';
 const ACCESS = { barista: ['barista'], owner: ['barista', 'owner'] };
 const allowed = (role, target) => !!role && (ACCESS[role] || []).includes(target);
 
+// The server decides the role (barista login expires daily; owner needs 2FA if switched on)
 async function fetchStaff(session) {
   if (!session) return null;
-  const { data } = await supabase.from('staff').select('role,name').eq('user_id', session.user.id).maybeSingle();
-  return data ? { ...data, email: session.user.email } : null;
+  const { data } = await supabase.rpc('staff_role');
+  return data ? { role: data, email: session.user.email } : null;
 }
 
 export default function App() {
@@ -23,7 +24,8 @@ export default function App() {
   useEffect(() => {
     const ro = new ResizeObserver(([e]) => document.documentElement.style.setProperty('--hdr', `${e.target.offsetHeight}px`));
     ro.observe(hdr.current);
-    return () => ro.disconnect();
+    window.addEventListener('pointerdown', unlockAudio); // sound needs one tap after the page opens
+    return () => { ro.disconnect(); window.removeEventListener('pointerdown', unlockAudio); };
   }, []);
 
   useEffect(() => {
@@ -34,6 +36,7 @@ export default function App() {
 
   const go = (target) => (target === 'kiosk' || allowed(staff?.role, target) ? setView(target) : setLoginFor(target));
   const logout = async () => { await supabase.auth.signOut(); setStaff(null); setView('kiosk'); };
+  const expired = () => { setStaff(null); setView('kiosk'); setLoginFor('barista'); };
   const current = view === 'kiosk' || allowed(staff?.role, view) ? view : 'kiosk';
 
   const tab = (id, label, Icon) => (
@@ -59,7 +62,7 @@ export default function App() {
             {tab('barista', 'Barista', ChefHat)}
             {tab('owner', 'Management', BarChart3)}
             {staff && (
-              <button onClick={logout} title={`Sign out ${staff.email || staff.name}`} className="ml-1 rounded-xl bg-[#FADCDF] px-3 py-2 hover:bg-[#F5C9CE]">
+              <button onClick={logout} title={`Sign out ${staff.email || staff.role}`} className="ml-1 rounded-xl bg-[#FADCDF] px-3 py-2 hover:bg-[#F5C9CE]">
                 <LogOut className="h-4 w-4" />
               </button>
             )}
@@ -68,7 +71,7 @@ export default function App() {
       </header>
       <main className="mx-auto max-w-7xl p-3 pb-24 md:p-6">
         {current === 'kiosk' && <CustomerKiosk />}
-        {current === 'barista' && <BaristaKDS isOwner={staff?.role === 'owner'} />}
+        {current === 'barista' && <BaristaKDS onExpired={expired} />}
         {current === 'owner' && <ManagementMIS />}
       </main>
       {loginFor === 'owner' && <OwnerLogin onClose={() => setLoginFor(null)} onSuccess={(s) => { setStaff(s); setView('owner'); setLoginFor(null); }} />}
@@ -97,20 +100,41 @@ function Modal({ title, Icon, onClose, onSubmit, busy, error, children, submitLa
 function OwnerLogin({ onClose, onSuccess }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [code, setCode] = useState('');
+  const [needCode, setNeedCode] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const submit = async (e) => {
-    e.preventDefault(); setBusy(true); setError('');
-    const { data, error: err } = await supabase.auth.signInWithPassword({ email, password });
-    if (err) { setError(err.message); setBusy(false); return; }
-    const s = await fetchStaff(data.session);
+  const finish = async () => {
+    const { data: { session } } = await supabase.auth.getSession();
+    const s = await fetchStaff(session);
     if (!s || s.role !== 'owner') { await supabase.auth.signOut(); setError('This account is not an owner account.'); setBusy(false); return; }
     onSuccess(s);
   };
+  const submit = async (e) => {
+    e.preventDefault(); setBusy(true); setError('');
+    if (needCode) {
+      const { data } = await supabase.auth.mfa.listFactors();
+      const { error: err } = await supabase.auth.mfa.challengeAndVerify({ factorId: data?.totp?.[0]?.id, code });
+      if (err) { setError('Wrong code — check the authenticator app'); setBusy(false); return; }
+      return finish();
+    }
+    const { error: err } = await supabase.auth.signInWithPassword({ email, password });
+    if (err) { setError(err.message); setBusy(false); return; }
+    const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (aal?.nextLevel === 'aal2' && aal.currentLevel !== 'aal2') { setNeedCode(true); setBusy(false); return; }
+    finish();
+  };
   return (
-    <Modal title="Management sign-in" Icon={Lock} onClose={onClose} onSubmit={submit} busy={busy} error={error} submitLabel="Sign in">
-      <div><label className={cls.label}>Email</label><input type="email" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} className={cls.input} /></div>
-      <div><label className={cls.label}>Password</label><input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} className={cls.input} /></div>
+    <Modal title="Management sign-in" Icon={Lock} onClose={onClose} onSubmit={submit} busy={busy} error={error} submitLabel={needCode ? 'Verify' : 'Sign in'}>
+      {needCode ? (
+        <div><label className={cls.label}>6-digit code from your authenticator app</label>
+          <input inputMode="numeric" autoFocus maxLength={6} required value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} className={`${cls.input} text-center text-2xl tracking-[0.4em]`} /></div>
+      ) : (
+        <>
+          <div><label className={cls.label}>Email</label><input type="email" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} className={cls.input} /></div>
+          <div><label className={cls.label}>Password</label><input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} className={cls.input} /></div>
+        </>
+      )}
     </Modal>
   );
 }
@@ -127,14 +151,14 @@ function BaristaPinLogin({ onClose, onSuccess }) {
       if (err) { setError(err.message.includes('disabled') ? 'Enable "Anonymous sign-ins" in Supabase → Authentication.' : err.message); setBusy(false); return; }
       session = data.session;
     }
-    const { error: err } = await supabase.rpc('claim_barista', { p_pin: pin });
-    if (err) { setError(err.message); setBusy(false); return; }
+    const { data: result, error: err } = await supabase.rpc('claim_barista', { p_pin: pin });
+    if (err || result !== 'ok') { setError(err?.message || result); setPin(''); setBusy(false); return; }
     onSuccess(await fetchStaff(session));
   };
   return (
     <Modal title="Barista PIN" Icon={KeyRound} onClose={onClose} onSubmit={submit} busy={busy} error={error} submitLabel="Open counter">
-      <input type="password" inputMode="numeric" maxLength={6} required autoFocus value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
-        className={`${cls.input} text-center text-2xl tracking-[0.5em]`} placeholder="••••" />
+      <input type="password" inputMode="numeric" maxLength={6} minLength={6} required autoFocus value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
+        className={`${cls.input} text-center text-2xl tracking-[0.5em]`} placeholder="••••••" />
     </Modal>
   );
 }

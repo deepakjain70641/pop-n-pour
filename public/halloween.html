@@ -1,0 +1,55 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Pop &amp; Pour — Halloween Night</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,900;1,900&family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
+<style>
+@page{size:A4;margin:0} *{box-sizing:border-box}
+body{margin:0;font-family:Nunito,system-ui,sans-serif;background:#0d0814;color:#FBF5EA;display:flex;justify-content:center;min-height:100vh;padding:16px}
+.p{width:210mm;height:297mm;background:radial-gradient(ellipse at 50% 30%,#3a1a5e 0%,#1A1026 55%,#0f0a18 100%);position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:center;text-align:center;padding:0 12mm 9mm}
+.p>*{position:relative;flex-shrink:0}
+.abs{position:absolute!important}
+.drip{left:0;top:0;width:210mm;height:16mm;z-index:2}
+.moon{right:16mm;top:22mm;width:40mm;height:40mm;border-radius:50%;background:radial-gradient(circle at 35% 35%,#FFF4D6,#F6C96B 70%,#E9A93F);box-shadow:0 0 50px 14px rgba(246,201,107,.35)}
+.moon:after{content:"🦇";position:absolute;left:-6mm;top:12mm;font-size:30px;transform:rotate(-12deg)}
+.web{width:46mm;height:46mm;left:0;top:14mm;opacity:.9} .web2{width:36mm;height:36mm;right:0;bottom:0;transform:rotate(180deg)}
+.ghost{width:16mm;height:20mm;background:#FBF5EA;border-radius:8mm 8mm 2mm 2mm;opacity:.9;box-shadow:0 0 30px rgba(251,245,234,.35)}
+.ghost:before{content:"";position:absolute;left:4mm;top:7mm;width:2.2mm;height:3mm;background:#1A1026;border-radius:50%;box-shadow:5.5mm 0 0 #1A1026}
+.ghost:after{content:"";position:absolute;left:0;bottom:-2mm;width:100%;height:4mm;background:radial-gradient(circle at 2.7mm 0,#FBF5EA 2.6mm,transparent 2.7mm) 0 0/5.3mm 4mm repeat-x}
+.g1{left:9mm;top:50mm;transform:rotate(-10deg)} .g2{right:22mm;top:118mm;transform:rotate(12deg) scale(.75)}
+.brand{margin-top:22mm;display:flex;align-items:center;gap:4mm} .logo{width:15mm;height:15mm;border-radius:50%;background:#FADCDF;color:#1A1026;display:flex;align-items:center;justify-content:center;font-family:Fraunces,serif;font-weight:900;font-size:18px}
+.brand h1{font-family:Fraunces,serif;font-weight:900;font-size:30px;margin:0;line-height:1} .brand h1 span{color:#F26B1D} .brand small{display:block;font-size:9px;font-weight:800;letter-spacing:.3em;text-transform:uppercase;color:#FADCDF;opacity:.85;margin-top:1.5mm;text-align:left}
+.kick{margin-top:12mm;font-size:14px;font-weight:900;letter-spacing:.4em;text-transform:uppercase;color:#F6C96B}
+.hw{font-family:Fraunces,serif;font-weight:900;font-size:92px;line-height:.92;margin-top:3mm;background:linear-gradient(180deg,#FFB347,#F26B1D 60%,#C44A0E);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 4px 0 #6B2DC9) drop-shadow(0 12px 24px rgba(0,0,0,.6));letter-spacing:-.01em}
+.night{font-family:Fraunces,serif;font-style:italic;font-weight:900;font-size:34px;line-height:1;margin-top:2mm}
+.ticket{margin-top:12mm;width:168mm;background:#FBF5EA;color:#1A1026;border-radius:22px;padding:7mm 10mm 7mm 8mm;display:flex;align-items:center;gap:7mm;position:relative;box-shadow:0 30px 60px -20px rgba(0,0,0,.8)}
+.ticket:before,.ticket:after{content:"";position:absolute;top:50%;width:9mm;height:9mm;border-radius:50%;background:#1A1026;transform:translateY(-50%)} .ticket:before{left:-4.5mm} .ticket:after{right:-4.5mm}
+.ticket .pct{font-family:Fraunces,serif;font-weight:900;font-size:118px;line-height:.82;color:#F26B1D;letter-spacing:-.04em} .ticket .pct sup{font-size:44px;vertical-align:top;position:relative;top:.3em;letter-spacing:0}
+.ticket .t{text-align:left;border-left:2px dashed #D9C9B0;padding-left:7mm} .ticket .t .off{font-family:Fraunces,serif;font-weight:900;font-size:40px;line-height:1} .ticket .t p{margin:2mm 0 0;font-size:15px;font-weight:800;color:#6B6259;line-height:1.35}
+.code{margin-top:3mm;display:inline-flex;align-items:center;gap:3mm;background:#1A1026;color:#FBF5EA;border-radius:999px;padding:2.5mm 6mm} .code span{font-size:11px;font-weight:900;letter-spacing:.25em;text-transform:uppercase;opacity:.8} .code b{font-family:Fraunces,serif;font-size:24px;letter-spacing:.08em;color:#FFB347}
+.row{display:flex;gap:7mm;margin-top:9mm;width:168mm;align-items:center}
+.qrcard{background:#fff;border-radius:22px;padding:4mm;flex-shrink:0;box-shadow:0 0 0 2mm #F26B1D,0 0 40px rgba(242,107,29,.4)} .qrcard svg{width:46mm;height:46mm;display:block}
+.how{text-align:left;font-size:15px;font-weight:800;line-height:1.55} .how b{color:#FFB347} .how .u{display:block;font-size:12px;color:#FADCDF;opacity:.85;margin-top:2mm;font-weight:700}
+.cups{margin-top:14mm;font-size:58px;letter-spacing:7mm;line-height:1;filter:drop-shadow(0 8px 16px rgba(0,0,0,.6))}
+.foot{margin-top:auto;font-size:11px;font-weight:900;letter-spacing:.16em;color:#F6C96B}
+.noprint{position:fixed;top:12px;right:12px;background:#F26B1D;color:#1A1026;border:0;border-radius:12px;padding:10px 16px;font:800 14px Nunito;cursor:pointer;z-index:9}
+@media print{body{background:#fff;padding:0} .noprint{display:none}}
+</style></head><body>
+<button class="noprint" onclick="print()">Print</button>
+<div class="p">
+  <svg class="drip" viewBox="0 0 210 30" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg"><path fill="#F26B1D" d="M0 0h210v10c-6 0-6 12-12 12s-5-8-10-8-4 14-10 14-6-10-12-10-5 6-10 6-4-12-10-12-6 16-12 16-6-9-11-9-4 5-9 5-5-14-11-14-5 9-11 9-6-7-11-7-5 12-10 12-5-8-10-8-5 10-10 10-5-14-10-14-5 7-10 7-5-11-11-11V0z"/></svg>
+  <div class="abs web"><svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="#FBF5EA" stroke-width="1.2" stroke-opacity=".35"><path d="M0 0L100 100M0 0L100 40M0 0L40 100M0 0L100 70M0 0L70 100M0 0L100 15M0 0L15 100"/><path d="M20 0Q18 12 0 20M40 0Q36 28 0 40M60 0Q52 46 0 60M80 0Q68 64 0 80M100 0Q84 84 0 100"/></svg></div><div class="abs web web2"><svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="#FBF5EA" stroke-width="1.2" stroke-opacity=".35"><path d="M0 0L100 100M0 0L100 40M0 0L40 100M0 0L100 70M0 0L70 100M0 0L100 15M0 0L15 100"/><path d="M20 0Q18 12 0 20M40 0Q36 28 0 40M60 0Q52 46 0 60M80 0Q68 64 0 80M100 0Q84 84 0 100"/></svg></div>
+  <div class="abs moon"></div>
+  <div class="abs ghost g1"></div><div class="abs ghost g2"></div>
+  <div class="brand"><div class="logo">P&amp;p</div><div><h1>Pop <span>&amp;</span> Pour</h1><small>Sip happy · Stay happy ♡</small></div></div>
+  <div class="kick">🎃 Tonight only · 23 October 🎃</div>
+  <div class="hw">HALLOWEEN</div>
+  <div class="night">night at Pop &amp; Pour</div>
+  <div class="ticket">
+    <div class="pct">10<sup>%</sup></div>
+    <div class="t"><div class="off">OFF</div><p>on every order of <b>₹149 or more</b><br>sodas · milk tea · boba · matcha</p>
+      <div class="code"><span>Promo code</span><b>BOO10</b></div></div>
+  </div>
+  <div class="row"><div class="qrcard"><svg class="segno" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 330 330" shape-rendering="crispEdges"><path transform="scale(10)" class="qrline" stroke="#1a1026" d="M0 0.5h7m4 0h1m1 0h7m1 0h2m1 0h1m1 0h7m-33 1h1m5 0h1m4 0h2m2 0h1m2 0h3m3 0h1m1 0h1m5 0h1m-33 1h1m1 0h3m1 0h1m1 0h2m3 0h3m3 0h1m1 0h4m1 0h1m1 0h3m1 0h1m-33 1h1m1 0h3m1 0h1m1 0h1m3 0h1m1 0h2m2 0h1m2 0h1m1 0h2m1 0h1m1 0h3m1 0h1m-33 1h1m1 0h3m1 0h1m3 0h3m2 0h1m1 0h1m2 0h1m2 0h2m1 0h1m1 0h3m1 0h1m-33 1h1m5 0h1m3 0h4m2 0h3m1 0h1m2 0h2m1 0h1m5 0h1m-33 1h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7m-21 1h2m1 0h1m1 0h4m3 0h1m-22 1h2m1 0h2m2 0h5m1 0h4m4 0h1m4 0h2m-29 1h4m2 0h3m1 0h2m1 0h1m2 0h2m1 0h3m1 0h1m1 0h2m1 0h1m-30 1h1m2 0h1m1 0h1m1 0h1m1 0h2m3 0h1m2 0h3m1 0h3m1 0h2m1 0h1m1 0h2m-32 1h4m2 0h2m5 0h3m3 0h4m1 0h1m1 0h2m1 0h1m-29 1h2m1 0h5m3 0h2m2 0h2m1 0h2m1 0h1m2 0h1m4 0h2m-31 1h1m1 0h2m1 0h2m7 0h1m2 0h3m1 0h1m1 0h1m1 0h1m3 0h1m-32 1h1m5 0h1m1 0h1m1 0h2m2 0h3m1 0h3m3 0h1m1 0h1m1 0h3m-31 1h4m1 0h1m5 0h1m1 0h1m1 0h3m10 0h1m1 0h2m-32 1h1m4 0h2m1 0h1m2 0h2m1 0h1m2 0h1m2 0h1m2 0h1m1 0h5m1 0h1m-30 1h2m1 0h1m1 0h2m1 0h6m1 0h1m1 0h4m1 0h1m1 0h4m1 0h2m-32 1h4m1 0h2m1 0h1m2 0h2m1 0h1m2 0h2m3 0h1m1 0h3m1 0h2m1 0h1m-33 1h1m1 0h1m8 0h2m4 0h2m3 0h10m-29 1h1m2 0h1m1 0h1m3 0h2m1 0h2m3 0h1m3 0h1m2 0h1m1 0h1m-30 1h6m4 0h1m1 0h2m1 0h1m1 0h3m1 0h1m2 0h2m1 0h3m1 0h1m-32 1h1m1 0h1m3 0h1m3 0h1m3 0h3m2 0h1m1 0h1m1 0h2m1 0h2m3 0h2m-33 1h1m1 0h1m6 0h1m3 0h3m1 0h1m1 0h2m2 0h2m3 0h1m1 0h2m-32 1h2m2 0h3m1 0h1m1 0h1m3 0h3m1 0h2m3 0h6m3 0h1m-25 1h2m1 0h1m1 0h1m4 0h1m1 0h1m2 0h2m3 0h1m1 0h1m-31 1h7m1 0h1m1 0h1m1 0h1m1 0h2m2 0h1m1 0h5m1 0h1m1 0h2m-30 1h1m5 0h1m2 0h2m1 0h2m2 0h5m2 0h2m3 0h1m1 0h2m-32 1h1m1 0h3m1 0h1m1 0h2m2 0h1m1 0h1m1 0h1m2 0h3m1 0h7m1 0h1m-32 1h1m1 0h3m1 0h1m1 0h3m2 0h2m1 0h4m1 0h1m2 0h2m1 0h1m3 0h1m-32 1h1m1 0h3m1 0h1m5 0h2m1 0h2m1 0h1m1 0h3m1 0h1m3 0h2m1 0h2m-33 1h1m5 0h1m4 0h2m3 0h4m1 0h2m6 0h4m-33 1h7m4 0h7m2 0h1m1 0h5m1 0h1"/></svg></div>
+    <div class="how"><b>1.</b> Scan &amp; pick your drinks<br><b>2.</b> Type <b>BOO10</b> in the promo box<br><b>3.</b> Pay at the counter — we call your number<span class="u">popandpours.netlify.app · or just say the code at the counter · min. order ₹149</span></div></div>
+  <div class="cups">🧛🧋👻🍹🧟🍵🎃</div>
+  <div class="foot">COME IN COSTUME 👻 · EVERY 8TH DRINK IS ALWAYS FREE 🎁</div>
+</div></body></html>

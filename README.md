@@ -1,16 +1,28 @@
-# React + Vite
+# Pop & Pour — ordering site
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Customer kiosk / phone ordering, barista screen and management for Pop & Pour, Kharghar.
+React + Vite, Supabase (database & login), hosted on Netlify. All free plans.
 
-Currently, two official plugins are available:
+## Run on this PC
+`dev.bat` (or `npm install` once, then `npm run dev`). Needs a `.env` with:
+```
+VITE_SUPABASE_URL=...
+VITE_SUPABASE_ANON_KEY=...
+```
+`.env` is in GitHub on purpose: Netlify builds from GitHub and needs it. It holds only the public browser key, never the secret service key.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Database (Supabase → SQL Editor), run in this order, once each
+1. `supabase.sql` — tables
+2. `supabase-v2.sql` — menu, sold-out, birthday
+3. `supabase-v3.sql` — mobile login, live status
+4. `supabase-v4.sql` — security, refunds, audit log, sugar/ice, ratings, bills, photos
 
-## React Compiler
+All files are safe to re-run. Also in Supabase → Authentication: keep **Anonymous sign-ins** ON (barista PIN login uses it).
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## After v4
+- Management → Settings → **Staff PINs**: add a 6-digit PIN for each barista (the old shared PIN no longer works).
+- Management → Settings → **Owner 2-step login**: turn on (free, Google Authenticator).
 
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+## Publish
+Push to GitHub (`push-live.bat`) — Netlify builds and publishes automatically.
+`public/_headers` adds the security headers on Netlify.
