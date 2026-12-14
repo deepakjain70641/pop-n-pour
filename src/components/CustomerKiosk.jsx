@@ -7,24 +7,26 @@ import { downloadBill } from '../bill';
 
 const addonPrice = (addons, ids) => ids.reduce((s, id) => s + Number(addons.find((a) => a.id === id)?.price_r || 0), 0);
 const addonNames = (addons, ids) => ids.map((id) => addons.find((a) => a.id === id)?.name).filter(Boolean);
+// Unsplash photos were saved at 600px; the card shows 64px, so ask for a small copy (~5 kB instead of ~50 kB)
+const thumb = (u) => (u.includes('images.unsplash.com') ? u.replace(/\?.*$/, '?w=160&h=160&fit=crop&q=60&auto=format') : u);
 const keyOf = (l) => `${l.id}|${l.size}|${[...l.addons].sort().join(',')}|${l.sugar}|${l.ice}`;
-const rememberOrder = (id) => store.set('pp_orders', [id, ...store.get('pp_orders', [])].slice(0, 30));
+const listOf = (k) => { const v = store.get(k, []); return Array.isArray(v) ? v : []; };
+const rememberOrder = (id) => store.set('pp_orders', [id, ...listOf('pp_orders')].slice(0, 30));
 
 export default function CustomerKiosk() {
   const [menu, setMenu] = useState(() => store.get('menu', [])); // cached copy paints instantly
   const [best, setBest] = useState([]);
   const [catId, setCatId] = useState('all');
-  const [cart, setCart] = useState([]);
+  const [cart, setCart] = useState(() => listOf('pp_cart')); // cart survives a reload
   const [cartOpen, setCartOpen] = useState(false);
   const [promo, setPromo] = useState(null);
   const [customer, setCustomer] = useState(null);
   const [redeem, setRedeem] = useState(false);
-  const [bday, setBday] = useState(false);
   const [guestName, setGuestName] = useState('');
   const [showLoyalty, setShowLoyalty] = useState(false);
   const [showOrders, setShowOrders] = useState(false);
   const [nudge, setNudge] = useState(false); // asked a guest once to join loyalty before ordering
-  const [placed, setPlaced] = useState(null);
+  const [placed, setPlaced] = useState(() => store.get('pp_placed')); // order screen survives a reload
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const reqId = useRef(null); // same id on a retry → the server never makes a duplicate order
@@ -35,10 +37,11 @@ export default function CustomerKiosk() {
     supabase.rpc('bestsellers').then(({ data }) => data && setBest(data));
     const t = setInterval(load, 60000); // picks up sold-out and price changes
     const saved = store.get('pp_phone');
-    if (saved) supabase.rpc('customer_login', { p_phone: saved }).then(({ data }) => (data ? setCustomer(data) : store.del('pp_phone')));
+    if (saved) supabase.rpc('customer_login', { p_phone: saved }).then(({ data, error: e }) => { if (data) setCustomer(data); else if (!e) store.del('pp_phone'); }); // bad network ≠ sign out
     return () => clearInterval(t);
   }, []);
-  useEffect(() => { reqId.current = null; }, [cart]);
+  useEffect(() => { reqId.current = null; store.set('pp_cart', cart); }, [cart]);
+  useEffect(() => { if (placed) store.set('pp_placed', placed); else store.del('pp_placed'); }, [placed]);
 
   const addons = addonsOf(menu);
   const byId = useMemo(() => Object.fromEntries(menu.map((m) => [m.id, m])), [menu]);
@@ -47,13 +50,11 @@ export default function CustomerKiosk() {
   const subtotal = cart.reduce((s, l) => s + lineTotal(l), 0);
   const count = cart.reduce((s, l) => s + l.qty, 0);
   const promoOk = !!promo && subtotal >= Number(promo.min_order); // items removed below the minimum → promo just pauses
-  const promoDiscount = promoOk ? Math.min(subtotal, promo.type === 'percent' ? (subtotal * Number(promo.value)) / 100 : Number(promo.value)) : 0;
+  const promoDiscount = promoOk ? Math.min(subtotal, promo.type === 'percent' ? Math.round((subtotal * Number(promo.value)) / 100) : Number(promo.value)) : 0;
   const sodas = cart.filter((l) => l.cat === 'sparkling').flatMap((l) => Array(l.qty).fill(unitOf(l))).sort((a, b) => a - b);
   const canRedeem = !!customer && customer.stamps >= REWARD.stamps;
   const rewardDiscount = redeem && canRedeem && sodas[0] ? Math.min(sodas[0], subtotal - promoDiscount) : 0;
-  const bdaySoda = sodas[rewardDiscount > 0 ? 1 : 0];
-  const bdayDiscount = bday && customer?.birthday && bdaySoda ? Math.min(bdaySoda, subtotal - promoDiscount - rewardDiscount) : 0;
-  const total = Math.max(0, Math.round(subtotal - promoDiscount - rewardDiscount - bdayDiscount));
+  const total = Math.max(0, Math.round(subtotal - promoDiscount - rewardDiscount));
 
   const addToCart = (item, size, ids, sugar = '', ice = 'Normal ice') => {
     const key = keyOf({ id: item.id, size, addons: ids, sugar, ice });
@@ -94,27 +95,29 @@ export default function CustomerKiosk() {
     });
     setError(skipped ? `${skipped} item${skipped === 1 ? ' is' : 's are'} not available today` : '');
   };
-  const signOut = () => { setCustomer(null); setRedeem(false); setBday(false); setPromo(null); store.del('pp_phone'); };
+  const signOut = () => { setCustomer(null); setRedeem(false); setPromo(null); store.del('pp_phone'); };
 
   const placeOrder = async (skipNudge) => {
     if (!customer && !nudge && !skipNudge) { setNudge(true); setShowLoyalty(true); return; } // one gentle ask, then order as guest
     if (redeem && !rewardDiscount) return setError('Add a Sparkling Soda to use your free drink, or untick it.');
-    if (bday && !bdayDiscount) return setError('Add a Sparkling Soda for your birthday treat, or untick it.');
     setBusy(true); setError('');
     reqId.current ||= crypto.randomUUID();
     const name = customer ? null : guestName.trim().slice(0, 40) || null;
-    const { data, error: err } = await supabase.rpc('place_order', {
+    if (cart.some((l) => byId[l.id]?.sold_out || l.addons.some((a) => byId[a]?.sold_out))) { setBusy(false); return setError('Something in your cart just sold out — please remove it.'); }
+    const call = supabase.rpc('place_order', {
       p: {
         request_id: reqId.current, phone: customer?.phone || null, customer_name: name,
         items: cart.map((l) => ({ id: l.id, size: l.size, addons: l.addons, qty: l.qty, sugar: l.sugar, ice: l.ice })),
-        promo_code: promoOk ? promo.code : null, reward_redeemed: rewardDiscount > 0, birthday_treat: bdayDiscount > 0,
+        promo_code: promoOk ? promo.code : null, reward_redeemed: rewardDiscount > 0, birthday_treat: false,
       },
     });
+    // a hung network never freezes the button: give up after 15 s (retry is safe, same request id)
+    const { data, error: err } = await Promise.race([call, new Promise((r) => setTimeout(() => r({ error: { message: 'fetch timeout' } }), 15000))]);
     setBusy(false);
-    if (err) return setError(err.message.includes('fetch') ? 'No internet — tap again, your order will not be duplicated.' : err.message);
+    if (err) return setError(/fetch|network/i.test(err.message) ? 'No internet — tap again, your order will not be duplicated.' : err.message);
     rememberOrder(data.id);
-    setPlaced({ id: data.id, no: data.order_no, total: data.total, shown: total, member: !!customer, usedReward: rewardDiscount > 0, usedBday: bdayDiscount > 0 });
-    setCart([]); setPromo(null); setRedeem(false); setBday(false); setGuestName(''); setCartOpen(false); setNudge(false);
+    setPlaced({ id: data.id, no: data.order_no, total: data.total, shown: total, member: !!customer, usedReward: rewardDiscount > 0 });
+    setCart([]); setPromo(null); setRedeem(false); setGuestName(''); setCartOpen(false); setNudge(false);
     if (customer && store.get('pp_phone') === customer.phone) {
       supabase.rpc('customer_login', { p_phone: customer.phone }).then(({ data: c }) => c && setCustomer(c)); // own phone: stay signed in
     } else setCustomer(null);
@@ -131,7 +134,7 @@ export default function CustomerKiosk() {
         <OrderTracker id={placed.id} />
         {placed.member && (
           <p className="mt-4 rounded-xl bg-[#FADCDF] p-3 text-sm font-bold">
-            {placed.usedReward && '🎉 Free soda applied! '}{placed.usedBday && '🎂 Happy birthday! '}
+            {placed.usedReward && '🎉 Free soda applied! '}
             ⭐ You earn a stamp when you collect your drink.
           </p>
         )}
@@ -178,7 +181,7 @@ export default function CustomerKiosk() {
               <span className="text-xs font-bold uppercase tracking-widest text-[#6B6259]">{c.note}</span>
             </div>
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-              {itemsOf(menu, c.id).map((item, i) => <ItemCard key={item.id} item={item} cat={c} best={best.includes(item.id)} addons={c.addons ? addons : []} onAdd={addToCart} delay={i * 40} />)}
+              {itemsOf(menu, c.id).map((item, i) => <ItemCard key={item.id} item={item} cat={c} best={best.includes(item.id)} addons={c.addons ? addons : []} onAdd={addToCart} delay={i * 40} inCart={cart.filter((l) => l.id === item.id).reduce((n, l) => n + l.qty, 0)} />)}
             </div>
           </div>
         ))}
@@ -214,9 +217,9 @@ export default function CustomerKiosk() {
                     {byId[l.id]?.sold_out && <p className="text-xs font-bold text-[#C0392B]">Just sold out — please remove</p>}
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
-                    <button onClick={() => changeQty(l.key, -1)} className="rounded-lg bg-[#FADCDF] p-1"><Minus className="h-3.5 w-3.5" /></button>
+                    <button onClick={() => changeQty(l.key, -1)} className="rounded-lg bg-[#FADCDF] p-2"><Minus className="h-3.5 w-3.5" /></button>
                     <span className="w-5 text-center text-sm font-bold">{l.qty}</span>
-                    <button onClick={() => changeQty(l.key, 1)} disabled={l.qty >= 20} className="rounded-lg bg-[#FADCDF] p-1 disabled:opacity-40"><Plus className="h-3.5 w-3.5" /></button>
+                    <button onClick={() => changeQty(l.key, 1)} disabled={l.qty >= 20} className="rounded-lg bg-[#FADCDF] p-2 disabled:opacity-40"><Plus className="h-3.5 w-3.5" /></button>
                     <span className="w-14 text-right text-sm font-bold">{inr(lineTotal(l))}</span>
                   </div>
                 </li>
@@ -255,14 +258,8 @@ export default function CustomerKiosk() {
               ) : (
                 <p className="mt-1 text-[#6B6259]">{REWARD.stamps - customer.stamps} more stamp{REWARD.stamps - customer.stamps === 1 ? '' : 's'} to {REWARD.label}. 1 stamp a day when you order.</p>
               )}
-              {customer.birthday && (
-                <label className="mt-2 flex items-center gap-2 font-bold">
-                  <input type="checkbox" checked={bday} onChange={(e) => setBday(e.target.checked)} />
-                  🎂 Happy birthday! Use your free Sparkling Soda
-                </label>
-              )}
-              {(redeem || bday) && !sodas.length && <p className="mt-1 text-[#C0392B]">Add a Sparkling Soda to your cup to use it.</p>}
-              {(redeem || bday) && <p className="mt-1 text-[#6B6259]">Show your mobile number at the counter when you pay.</p>}
+              {redeem && !sodas.length && <p className="mt-1 text-[#C0392B]">Add a Sparkling Soda to your cup to use it.</p>}
+              {redeem && <p className="mt-1 text-[#6B6259]">Show your mobile number at the counter when you pay.</p>}
             </div>
           ) : (
             <>
@@ -279,7 +276,6 @@ export default function CustomerKiosk() {
             <Row label="Subtotal" value={inr(subtotal)} />
             {promoDiscount > 0 && <Row label={`Promo ${promo.code}`} value={`− ${inr(promoDiscount)}`} />}
             {rewardDiscount > 0 && <Row label="Free Sparkling Soda" value={`− ${inr(rewardDiscount)}`} />}
-            {bdayDiscount > 0 && <Row label="Birthday treat" value={`− ${inr(bdayDiscount)}`} />}
             <Row label="Total" value={inr(total)} bold />
           </div>}
           {error && <p className="text-xs font-bold text-[#C0392B]">{error}</p>}
@@ -320,7 +316,7 @@ const Chips = ({ options, value, onChange }) => (
   </div>
 );
 
-function ItemCard({ item, cat, best, addons, onAdd, delay }) {
+function ItemCard({ item, cat, best, addons, onAdd, delay, inCart }) {
   const [ids, setIds] = useState([]);
   const [sugar, setSugar] = useState('100%');
   const [ice, setIce] = useState('Normal ice');
@@ -332,15 +328,18 @@ function ItemCard({ item, cat, best, addons, onAdd, delay }) {
   return (
     <div className={`${cls.card} anim-up relative flex flex-col overflow-hidden transition hover:-translate-y-0.5 hover:shadow-md ${item.sold_out ? 'opacity-50' : ''}`} style={{ animationDelay: `${delay}ms` }}>
       <div className="absolute inset-x-0 top-0 z-10 h-1.5" style={{ background: cat.color }} />
-      {item.photo_url && <img src={item.photo_url} alt={item.name} loading="lazy" className="aspect-[4/3] w-full bg-[#F4EBE1] object-cover" onError={(e) => { e.currentTarget.style.display = 'none'; }} />}
-      {best && !item.sold_out && <span className="absolute left-2 top-3 z-10 rounded-full bg-[#E8744F] px-2 py-0.5 text-[10px] font-black text-white shadow">🔥 Bestseller</span>}
-      <div className="flex flex-1 flex-col gap-2.5 p-4">
-        <div className="flex items-start justify-between gap-2">
-          <div>
+      <div className="flex flex-1 flex-col gap-2.5 p-3">
+        <div className="flex items-start gap-3">
+          {item.photo_url && <img src={thumb(item.photo_url)} alt={item.name} loading="lazy" width="64" height="64" className="h-16 w-16 shrink-0 rounded-xl bg-[#F4EBE1] object-cover" onError={(e) => { e.currentTarget.style.display = 'none'; }} />}
+          <div className="min-w-0 flex-1">
             <h3 className="text-base font-bold leading-tight">{item.name}</h3>
-            <p className="text-xs text-[#6B6259]">{item.descr}</p>
+            <p className="line-clamp-2 text-xs text-[#6B6259]">{item.descr}</p>
+            <div className="mt-1 flex flex-wrap gap-1">
+              {best && !item.sold_out && <span className="rounded-full bg-[#E8744F] px-2 py-0.5 text-[10px] font-black text-white">🔥 Bestseller</span>}
+              {item.sold_out && <span className="rounded-full px-2 py-0.5 text-[10px] font-bold" style={{ background: cat.color }}>Sold out</span>}
+              {inCart > 0 && <span className="rounded-full bg-[#1F3B2C] px-2 py-0.5 text-[10px] font-black text-[#FBF5EA]">{inCart} in cart</span>}
+            </div>
           </div>
-          <span className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold" style={{ background: cat.color }}>{item.sold_out ? 'Sold out' : cat.name}</span>
         </div>
         {!item.sold_out && (
           <>
@@ -443,11 +442,13 @@ function RateOrder({ id, rating }) {
 // Live status of the order just placed — polls every 5 s; phone buzzes + chimes when ready
 function OrderTracker({ id }) {
   const [o, setO] = useState(null);
+  const [lost, setLost] = useState(false);
   const last = useRef(null);
   useEffect(() => {
     let done = false;
     const title = document.title;
-    const load = () => supabase.rpc('order_status', { p_id: id }).then(({ data }) => {
+    const load = () => supabase.rpc('order_status', { p_id: id }).then(({ data, error: e }) => {
+      setLost(!!e);
       if (!data) return;
       if (data.status === 'ready' && last.current && last.current !== 'ready') {
         navigator.vibrate?.([300, 150, 300, 150, 300]); chime(); document.title = '🔔 Your drink is ready!';
@@ -464,7 +465,7 @@ function OrderTracker({ id }) {
   const cur = stepIdx(o.status);
   return (
     <div className="mt-5 text-left">
-      <p className={cls.label}>Order status</p>
+      <p className={cls.label}>Order status{lost && <span className="ml-2 text-[#C0392B]">· reconnecting…</span>}</p>
       {['new', 'preparing'].includes(o.status) && (
         <p className="mb-2 rounded-xl bg-[#FCEBD2] px-3 py-2 text-xs font-bold">
           {o.ahead > 0 ? `${o.ahead} order${o.ahead === 1 ? '' : 's'} ahead of you · ` : "You're next · "}about {o.eta} min
@@ -477,7 +478,7 @@ function OrderTracker({ id }) {
           </li>
         ))}
       </ol>
-      {o.status === 'ready' && <p className="mt-2 text-xs text-[#6B6259]">Keep this page open — your phone buzzes when the drink is ready.</p>}
+      {o.status === 'ready' && <p className="mt-2 text-xs text-[#6B6259]">🔔 Your drink is ready — please collect it at the counter.</p>}
       {o.status === 'cancelled' && <p className="mt-2 text-sm font-bold text-[#C0392B]">This order was cancelled — please ask at the counter.</p>}
       {o.paid && o.status !== 'cancelled' && <div className="mt-3 text-center"><BillButton id={id} /></div>}
       {o.status === 'completed' && <RateOrder id={id} rating={o.rating} />}
@@ -489,7 +490,8 @@ function OrderTracker({ id }) {
 function MyOrders({ customer, onClose }) {
   const [orders, setOrders] = useState(null);
   useEffect(() => {
-    const load = () => supabase.rpc('my_orders', { p_ids: store.get('pp_orders', []), p_phone: customer.phone }).then(({ data }) => data && setOrders(data));
+    const load = () => supabase.rpc('my_orders', { p_ids: listOf('pp_orders'), p_phone: customer.phone })
+      .then(({ data, error: e }) => setOrders((cur) => (e ? cur ?? [] : data || [])));
     load();
     const t = setInterval(load, 6000);
     return () => clearInterval(t);
@@ -512,7 +514,7 @@ function MyOrders({ customer, onClose }) {
                 <StatusBadge status={o.status} />
               </div>
               <p className="text-xs text-[#6B6259]">{fmtDate(o.created_at)} · {fmtTime(o.created_at)} · {inr(o.total)}</p>
-              <p className="mt-1 text-xs">{o.items.map((it) => `${it.qty}× ${it.name}${it.size === 'L' ? ' (L)' : ''}`).join(', ')}</p>
+              <p className="mt-1 text-xs">{(o.items || []).map((it) => `${it.qty}× ${it.name}${it.size === 'L' ? ' (L)' : ''}`).join(', ')}</p>
               {o.paid && o.status !== 'cancelled' && <div className="mt-2"><BillButton id={o.id} /></div>}
             </li>
           ))}
@@ -526,7 +528,6 @@ function LoyaltyModal({ onClose, onDone, onSkip }) {
   const [phone, setPhone] = useState('');
   const [isNew, setIsNew] = useState(false);
   const [name, setName] = useState('');
-  const [birthday, setBirthday] = useState('');
   const [consent, setConsent] = useState(false);
   const [remember, setRemember] = useState(false);
   const [error, setError] = useState('');
@@ -539,7 +540,7 @@ function LoyaltyModal({ onClose, onDone, onSkip }) {
     if (isNew && !consent) return setError('Please tick the box to join');
     setBusy(true);
     const { data, error: err } = isNew
-      ? await supabase.rpc('customer_register', { p_name: name.trim(), p_phone: phone, p_birthday: birthday || null, p_consent: consent })
+      ? await supabase.rpc('customer_register', { p_name: name.trim(), p_phone: phone, p_birthday: null, p_consent: consent })
       : await supabase.rpc('customer_login', { p_phone: phone });
     setBusy(false);
     if (err) return setError(err.message);
@@ -554,7 +555,7 @@ function LoyaltyModal({ onClose, onDone, onSkip }) {
         <div className="text-center">
           <div className="anim-wiggle mx-auto mb-2 flex h-14 w-14 items-center justify-center rounded-full bg-[#FADCDF] text-2xl">🎁</div>
           <h3 className="font-serif text-2xl font-black">{onSkip ? 'Earn a stamp on this order?' : `${REWARD.stamps} stamps = free soda`}</h3>
-          <p className="mt-1 text-xs text-[#6B6259]">1 stamp a day when you order · {REWARD.stamps} stamps = {REWARD.label} · birthday treat 🎂</p>
+          <p className="mt-1 text-xs text-[#6B6259]">1 stamp a day when you order · {REWARD.stamps} stamps = {REWARD.label}</p>
         </div>
         <div>
           <label className={cls.label}>Mobile number</label>
@@ -565,11 +566,9 @@ function LoyaltyModal({ onClose, onDone, onSkip }) {
           <>
             <p className="rounded-xl bg-[#FADCDF] p-2 text-center text-xs font-bold">New here? Welcome 👋 Just tell us your name.</p>
             <div><label className={cls.label}>Name</label><input autoFocus maxLength={40} value={name} onChange={(e) => setName(e.target.value)} className={cls.input} /></div>
-            <div><label className={cls.label}>Birthday (optional · birthday treat 🎂)</label>
-              <input type="date" min="1920-01-01" max={istDate()} value={birthday} onChange={(e) => setBirthday(e.target.value)} className={cls.input} /></div>
             <label className="flex items-start gap-2 text-[11px] text-[#6B6259]">
               <input type="checkbox" className="mt-0.5" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-              <span>I agree that Pop &amp; Pour may keep my name, mobile number and birthday for loyalty stamps and send me offers on WhatsApp. I can ask at the counter to have my details deleted.</span>
+              <span>I agree that Pop &amp; Pour may keep my name and mobile number for loyalty stamps and send me offers on WhatsApp. I can ask at the counter to have my details deleted.</span>
             </label>
           </>
         )}

@@ -28,3 +28,10 @@ dist-ssr
 # local helpers
 netlify-upload.zip
 sample-bill*.pdf
+
+# never commit data dumps
+*.csv
+*.zip
+*.tgz
+*.dump
+*.backup

@@ -16,7 +16,7 @@ export function buildBill(jsPDF, b, H = 0) {
   const W = 80, M = 5;
   const doc = new jsPDF({ unit: 'mm', format: [W, H || 400] });
   let y = 10;
-  const text = (t, x, opts = {}) => doc.text(String(t), x, y, opts);
+  const text = (t, x, opts = {}) => doc.text(Array.isArray(t) ? t : String(t), x, y, opts); // arrays = wrapped lines
   const font = (size, bold) => doc.setFont('helvetica', bold ? 'bold' : 'normal').setFontSize(size);
   const center = (t, size, bold) => { font(size, bold); text(t, W / 2, { align: 'center' }); y += size * 0.42 + 0.8; };
   const row = (l, r, size = 8.5, bold = false) => { font(size, bold); text(l, M); text(r, W - M, { align: 'right' }); y += size * 0.42 + 1.4; };
@@ -41,10 +41,9 @@ export function buildBill(jsPDF, b, H = 0) {
   });
   rule();
   row('Subtotal', rs(b.subtotal));
-  const other = Number(b.discount) - Number(b.promo_discount) - Number(b.reward_discount) - Number(b.birthday_discount);
+  const other = Number(b.discount) - Number(b.promo_discount) - Number(b.reward_discount) - Number(b.birthday_discount || 0);
   if (Number(b.promo_discount) > 0) row(`Promo ${b.promo_code || ''}`, `- ${rs(b.promo_discount)}`);
   if (Number(b.reward_discount) > 0) row('Free Sparkling Soda (stamps)', `- ${rs(b.reward_discount)}`);
-  if (Number(b.birthday_discount) > 0) row('Birthday treat', `- ${rs(b.birthday_discount)}`);
   if (other > 0.005) row('Discount', `- ${rs(other)}`);
   rule();
   row('TOTAL', rs(b.total), 11, true);

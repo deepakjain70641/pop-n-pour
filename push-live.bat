@@ -2,7 +2,7 @@
 cd /d "%~dp0"
 echo Saving changes to GitHub...
 git add -A || goto :fail
-git commit -m "v4: security fixes, refunds, audit log, PDF bill, upsell, sugar/ice, ratings, photos"
+git commit -m "v5: barista/management fixes, no birthday offer, small photos, in-cart count, saved cart, faster"
 git push || goto :fail
 echo DONE - Netlify is now building the new site (1-2 minutes).
 pause

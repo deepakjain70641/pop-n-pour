@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Download, Search, Trash2, Copy, Cake, QrCode, KeyRound, ShieldCheck, ImagePlus, Star, UserPlus } from 'lucide-react';
+import { Download, Search, Trash2, Copy, QrCode, KeyRound, ShieldCheck, ImagePlus, Star, UserPlus } from 'lucide-react';
 import { supabase } from '../supabase';
 import { inr, cls, fmtTime, fmtDate, istDate, istHour } from '../ui';
 import { CATEGORIES, catName, itemsOf, optsText } from '../menu';
@@ -42,14 +42,16 @@ export default function ManagementMIS() {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      setLoading(true);
+      if (!from || !to || to < from) { setOrders([]); setLoading(false); return; }   // empty / reversed dates: nothing to load
+      setOrders([]); setLoading(true);                                                // never show the old range under the new dates
       const start = new Date(`${from}T00:00:00+05:30`).toISOString();
       const end = new Date(new Date(`${to}T00:00:00+05:30`).getTime() + 86400000).toISOString();
       try {
-        const data = await fetchAll(() => supabase.from('orders').select('*').gte('created_at', start).lt('created_at', end)
+        const data = await fetchAll(() => supabase.from('orders').select('*')
+          .or(`and(paid_at.gte.${start},paid_at.lt.${end}),and(paid_at.is.null,created_at.gte.${start},created_at.lt.${end})`) // a day = the day it was PAID (unpaid: the day it was placed)
           .order('created_at', { ascending: false }).order('id'));
         if (!cancelled) { setError(''); setOrders(data); }
-      } catch (e) { if (!cancelled) setError(e.message); }
+      } catch (e) { if (!cancelled) { setError(e.message); setOrders([]); } }
       if (!cancelled) setLoading(false);
     })();
     return () => { cancelled = true; };
@@ -63,23 +65,24 @@ export default function ManagementMIS() {
     const items = {}; const cats = {}; const hours = Array(24).fill(0); const reasons = {}; const refundBy = {};
     sold.forEach((o) => {
       hours[istHour(o.paid_at)] += Number(o.total);
-      o.items.forEach((it) => {
+      const ratio = Number(o.subtotal) > 0 ? Number(o.total) / Number(o.subtotal) : 1;   // share each line of the discount so series add up to net sales
+      (o.items || []).forEach((it) => {
         const k = `${it.name}${it.size === 'L' ? ' (L)' : ''}`;
         items[k] = (items[k] || 0) + it.qty;
         const c = catName(it.cat || 'Other');
-        cats[c] = (cats[c] || 0) + Number(it.line_total || 0);
+        cats[c] = (cats[c] || 0) + Number(it.line_total || 0) * ratio;
       });
     });
     orders.filter((o) => o.status === 'cancelled').forEach((o) => { const r = o.cancel_reason || 'No reason'; reasons[r] = (reasons[r] || 0) + 1; });
     refunds.forEach((o) => { const w = o.cancelled_by || 'unknown'; refundBy[w] = (refundBy[w] || 0) + Number(o.total); });
     const rated = orders.filter((o) => o.rating);
-    const promo = sum(sold, 'promo_discount'); const reward = sum(sold, 'reward_discount'); const bday = sum(sold, 'birthday_discount');
+    const promo = sum(sold, 'promo_discount'); const reward = sum(sold, 'reward_discount');
     return {
       revenue, count: sold.length, avg: sold.length ? revenue / sold.length : 0,
       collected: sum(paid, 'total'), refunds: sum(refunds, 'total'), refundCount: refunds.length,
       refundBy: Object.entries(refundBy),
-      discount: sum(sold, 'discount'), promo, reward, bday, otherDisc: sum(sold, 'discount') - promo - reward - bday,
-      rewards: sold.filter((o) => o.reward_redeemed).length, bdays: sold.filter((o) => o.birthday_treat).length,
+      discount: sum(sold, 'discount'), promo, reward, otherDisc: sum(sold, 'discount') - promo - reward,
+      rewards: sold.filter((o) => o.reward_redeemed).length,
       cancelled: orders.filter((o) => o.status === 'cancelled').length,
       open: orders.filter((o) => ['new', 'preparing', 'ready'].includes(o.status)).length,
       rating: rated.length ? sum(rated, 'rating') / rated.length : 0, ratedCount: rated.length,
@@ -92,12 +95,12 @@ export default function ManagementMIS() {
   }, [orders]);
 
   const exportCSV = () => downloadCSV(`pop-and-pour-orders-${from}-to-${to}.csv`, [
-    ['Order No', 'Date', 'Time', 'Customer', 'Phone', 'Items', 'Subtotal', 'Promo', 'Promo disc', 'Free soda disc', 'Birthday disc', 'Total',
+    ['Order No', 'Date', 'Time', 'Customer', 'Phone', 'Items', 'Subtotal', 'Promo', 'Promo disc', 'Free soda disc', 'Total', 'Net sales',
       'Status', 'Paid at', 'Paid to', 'Payment ref', 'Cancel reason', 'Cancelled by', 'Refund', 'Rating'],
     ...orders.map((o) => [
-      o.order_no, fmtDate(o.created_at, { day: '2-digit', month: '2-digit', year: 'numeric' }), fmtTime(o.created_at), o.customer_name || '', o.customer_phone || '',
-      o.items.map((it) => `${it.qty}x ${it.name}${it.size === 'L' ? ' (L)' : ''}${optsText(it) ? ` [${optsText(it)}]` : ''}`).join('; '),
-      o.subtotal, o.promo_code || '', o.promo_discount, o.reward_discount, o.birthday_discount, o.total, o.status,
+      o.order_no, fmtDate(o.created_at, { day: '2-digit', month: '2-digit', year: 'numeric' }), fmtTime(o.created_at), o.customer_name || '', String(o.customer_phone || '').replace(/^\+/, ''),
+      (o.items || []).map((it) => `${it.qty}x ${it.name}${it.size === 'L' ? ' (L)' : ''}${optsText(it) ? ` [${optsText(it)}]` : ''}`).join('; '),
+      o.subtotal, o.promo_code || '', o.promo_discount, o.reward_discount, o.total, o.status === 'cancelled' ? 0 : o.total, o.status,
       o.paid_at ? fmtTime(o.paid_at) : '', o.paid_by || '', o.payment_ref || '', o.cancel_reason || '', o.cancelled_by || '',
       o.paid_at && o.status === 'cancelled' ? o.total : '', o.rating || '',
     ]),
@@ -149,7 +152,7 @@ function Dashboard({ s, from, to }) {
     `Collected: ${inr(s.collected)} · Refunds: ${inr(s.refunds)} (${s.refundCount})`,
     `Net cash/UPI to tally: ${inr(s.revenue)}`,
     s.refundBy.length ? `Refunds by: ${s.refundBy.map(([w, a]) => `${w} ${inr(a)}`).join(', ')}` : '',
-    `Discounts: promo ${inr(s.promo)} · free soda ${inr(s.reward)} (${s.rewards}) · birthday ${inr(s.bday)} (${s.bdays})${s.otherDisc > 0.5 ? ` · other ${inr(s.otherDisc)}` : ''}`,
+    `Discounts: promo ${inr(s.promo)} · free soda ${inr(s.reward)} (${s.rewards}) ${s.otherDisc > 0.5 ? ` · other ${inr(s.otherDisc)}` : ''}`,
     `Cancelled: ${s.cancelled}${s.ratedCount ? ` · Rating: ${s.rating.toFixed(1)}★ (${s.ratedCount})` : ''}`,
     `Top: ${s.top.slice(0, 5).map(([n, q]) => `${n} ×${q}`).join(', ') || '—'}`,
   ].filter(Boolean).join('\n');
@@ -251,20 +254,6 @@ function OrdersTable({ orders }) {
   );
 }
 
-const daysToBirthday = (iso) => {
-  if (!iso) return null;
-  const [, m, d] = iso.split('-').map(Number);
-  const [y0, m0, d0] = istDate().split('-').map(Number);
-  const now = Date.UTC(y0, m0 - 1, d0);
-  const at = (y) => {
-    const leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
-    return Date.UTC(y, m - 1, m === 2 && d === 29 && !leap ? 28 : d); // 29 Feb → 28 Feb in other years
-  };
-  let next = at(y0);
-  if (next < now) next = at(y0 + 1);
-  return Math.round((next - now) / 86400000);
-};
-
 function CustomersTab() {
   const [rows, setRows] = useState([]);
   const [q, setQ] = useState('');
@@ -278,7 +267,6 @@ function CustomersTab() {
     if (err) setError(err.message); else load();
   };
   const list = rows.filter((c) => `${c.name} ${c.phone}`.toLowerCase().includes(q.toLowerCase()));
-  const bdays = rows.map((c) => ({ ...c, days: daysToBirthday(c.birthday) })).filter((c) => c.days != null && c.days <= 30).sort((a, b) => a.days - b.days);
   const csv = () => downloadCSV(`pop-and-pour-customers-${istDate()}.csv`,
     [['Name', 'Mobile', 'Stamps', 'Birthday', 'Joined'], ...rows.map((c) => [c.name, c.phone, c.stamps, c.birthday || '', fmtDate(c.created_at, { day: '2-digit', month: '2-digit', year: 'numeric' })])]);
   return (
@@ -291,19 +279,7 @@ function CustomersTab() {
         <button onClick={csv} className={`${cls.btnGhost} flex items-center gap-1`}><Download className="h-4 w-4" /> Download all ({rows.length})</button>
       </div>
       {error && <p className="text-xs font-bold text-[#C0392B]">{error}</p>}
-      {bdays.length > 0 && (
-        <div className={`${cls.card} p-4`}>
-          <p className={`${cls.label} flex items-center gap-1`}><Cake className="h-4 w-4 text-[#E8744F]" /> Birthdays in the next 30 days · free Sparkling Soda from 3 days before to 3 days after</p>
-          <div className="flex flex-wrap gap-2">
-            {bdays.map((c) => (
-              <a key={c.id} target="_blank" rel="noreferrer" className="rounded-full bg-[#FADCDF] px-3 py-1 text-xs font-bold hover:bg-[#F5C9CE]"
-                href={`https://wa.me/91${c.phone}?text=${encodeURIComponent(`Happy birthday ${c.name.split(' ')[0]}! 🎂 A free Sparkling Soda is waiting for you at Pop & Pour — order with your mobile number between 3 days before and 3 days after your birthday.`)}`}>
-                {c.name} · {c.days === 0 ? 'today 🎉' : `in ${c.days}d`}{c.birthday_year === Number(istDate().slice(0, 4)) ? ' · treat used' : ''}
-              </a>
-            ))}
-          </div>
-        </div>
-      )}
+      <p className="text-xs font-bold text-[#6B6259]">Free sodas owed to members: {rows.reduce((n, c) => n + Math.floor(c.stamps / 8), 0)} (every 8 stamps)</p>
       <div className={`${cls.card} overflow-x-auto`}>
         <table className="w-full text-sm">
           <thead className="bg-[#F4EBE1] text-left text-xs uppercase tracking-wider text-[#6B6259]">
@@ -385,7 +361,8 @@ async function toJpeg(file, max = 800) {
   const s = Math.min(1, max / Math.max(img.width, img.height));
   const c = document.createElement('canvas');
   c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
-  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);   // transparent PNGs would turn black
+  g.drawImage(img, 0, 0, c.width, c.height);
   return new Promise((res) => c.toBlob(res, 'image/jpeg', 0.8));
 }
 
@@ -464,10 +441,10 @@ const TBL = { orders: 'Order #', menu_items: 'Menu', promos: 'Promo', barista_pi
 function ActivityTab() {
   const [rows, setRows] = useState(null);
   const [error, setError] = useState('');
-  useEffect(() => {
-    supabase.from('audit_log').select('*').order('at', { ascending: false }).limit(300)
-      .then(({ data, error: err }) => { if (err) setError(err.message); else setRows(data); });
-  }, []);
+  const [more, setMore] = useState(true);
+  const loadMore = (from = 0) => supabase.from('audit_log').select('*').order('at', { ascending: false }).range(from, from + 299)
+    .then(({ data, error: err }) => { if (err) setError(err.message); else { setRows((r) => (from ? [...(r || []), ...data] : data)); setMore(data.length === 300); } });
+  useEffect(() => { loadMore(0); }, []);
   const describe = (r) => {
     if (r.op === 'insert') return 'added';
     if (r.op === 'delete') return 'deleted';
@@ -475,7 +452,7 @@ function ActivityTab() {
   };
   return (
     <div className={`${cls.card} overflow-x-auto`}>
-      <p className="p-3 text-xs text-[#6B6259]">Last 300 changes — who changed order status, prices, sold-out, promos and staff PINs. Refunds are highlighted.</p>
+      <p className="p-3 text-xs text-[#6B6259]">Latest changes — who changed order status, prices, sold-out, promos and staff PINs. Refunds are highlighted.</p>
       {error && <p className="px-3 text-xs font-bold text-[#C0392B]">{error}</p>}
       <table className="w-full text-sm">
         <thead className="bg-[#F4EBE1] text-left text-xs uppercase tracking-wider text-[#6B6259]">
@@ -497,6 +474,7 @@ function ActivityTab() {
           })}
         </tbody>
       </table>
+      {more && rows && <button onClick={() => loadMore(rows.length)} className={`${cls.btnGhost} m-3`}>Load more</button>}
     </div>
   );
 }

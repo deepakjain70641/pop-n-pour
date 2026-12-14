@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { ChefHat, BarChart3, LogOut, Lock, KeyRound } from 'lucide-react';
 import { supabase } from './supabase';
 import { cls, unlockAudio } from './ui';
 import CustomerKiosk from './components/CustomerKiosk';
-import BaristaKDS from './components/BaristaKDS';
-import ManagementMIS from './components/ManagementMIS';
+const BaristaKDS = lazy(() => import('./components/BaristaKDS')); // staff screens load only when opened
+const ManagementMIS = lazy(() => import('./components/ManagementMIS'));
 
 const ACCESS = { barista: ['barista'], owner: ['barista', 'owner'] };
 const allowed = (role, target) => !!role && (ACCESS[role] || []).includes(target);
@@ -70,9 +70,11 @@ export default function App() {
         </div>
       </header>
       <main className="mx-auto max-w-7xl p-3 pb-24 md:p-6">
-        {current === 'kiosk' && <CustomerKiosk />}
-        {current === 'barista' && <BaristaKDS onExpired={expired} />}
-        {current === 'owner' && <ManagementMIS />}
+        <Suspense fallback={<p className="p-6 text-center text-sm font-bold text-[#6B6259]">Loading…</p>}>
+          {current === 'kiosk' && <CustomerKiosk />}
+          {current === 'barista' && <BaristaKDS onExpired={expired} />}
+          {current === 'owner' && <ManagementMIS />}
+        </Suspense>
       </main>
       {loginFor === 'owner' && <OwnerLogin onClose={() => setLoginFor(null)} onSuccess={(s) => { setStaff(s); setView('owner'); setLoginFor(null); }} />}
       {loginFor === 'barista' && <BaristaPinLogin onClose={() => setLoginFor(null)} onSuccess={(s) => { setStaff(s); setView('barista'); setLoginFor(null); }} />}
