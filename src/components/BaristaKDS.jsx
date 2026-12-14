@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Volume2, VolumeX, RefreshCw, Clock, Award, Ticket, MessageCircle, Ban, ShieldAlert, UserRound, WifiOff } from 'lucide-react';
 import { supabase } from '../supabase';
-import { inr, cls, fmtTime, minsAgo, chime } from '../ui';
+import { notifyReady } from '../push';
+import { inr, cls, fmtTime, minsAgo, chime, unlockAudio, audioReady } from '../ui';
 import { CATEGORIES, catName, itemsOf, optsText } from '../menu';
 
 const COLUMNS = [
@@ -18,6 +19,15 @@ export default function BaristaKDS({ onExpired }) {
   const soundRef = useRef(true);
   const seen = useRef(null);
   useEffect(() => { soundRef.current = sound; }, [sound]);
+  const [audioOn, setAudioOn] = useState(audioReady());
+  useEffect(() => { // keep the tablet screen awake while the counter is open
+    let lock;
+    const ask = () => { if (document.visibilityState === 'visible') navigator.wakeLock?.request('screen').then((l) => { lock = l; }).catch(() => {}); };
+    ask();
+    document.addEventListener('visibilitychange', ask);
+    const t = setInterval(() => setAudioOn(audioReady()), 2000);
+    return () => { document.removeEventListener('visibilitychange', ask); clearInterval(t); lock?.release?.(); };
+  }, []);
 
   const seq = useRef(0);
   const [lastOk, setLastOk] = useState(null);
@@ -55,12 +65,17 @@ export default function BaristaKDS({ onExpired }) {
     setBusy(true);
     try {
       const { error: err } = await supabase.rpc('set_order_status', { p_id: id, p_status: status, p_note: note || null });
-      if (err) { if (authBad(err.message)) return onExpired?.(); setError(err.message); } else load();
+      if (err) { if (authBad(err.message)) return onExpired?.(); setError(err.message); } else { load(); if (status === 'ready') notifyReady(id); } // buzz the customer's phone
     } catch { setError('offline'); } finally { setBusy(false); }
   };
 
   return (
     <div className="space-y-6">
+      {sound && !audioOn && (
+        <button onClick={() => { unlockAudio(); setTimeout(() => setAudioOn(audioReady()), 300); }} className="w-full rounded-xl bg-[#C0392B] px-3 py-2.5 text-sm font-black text-white">
+          🔇 Tap here to turn on the new-order sound
+        </button>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className={cls.h2}>Orders · {orders.length} open</h2>
         <div className="flex gap-2">
@@ -73,7 +88,7 @@ export default function BaristaKDS({ onExpired }) {
         ? <p className="flex items-center gap-2 rounded-xl bg-[#C0392B] px-3 py-2 text-sm font-black text-white"><WifiOff className="h-4 w-4" /> No connection — new orders may be missing. Last update {lastOk ? fmtTime(lastOk) : '—'}</p>
         : error && <p className="text-xs font-bold text-[#C0392B]">{error}</p>}
 
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-4 min-[600px]:grid-cols-3">
         {COLUMNS.map((col) => {
           const list = orders.filter((o) => o.status === col.status)
             .sort((a, b) => col.status === 'preparing' ? new Date(a.paid_at || a.created_at) - new Date(b.paid_at || b.created_at) : 0);
@@ -117,8 +132,9 @@ function OrderCard({ o, setStatus, busy }) {
       <ul className="my-3 space-y-1.5 text-sm">
         {o.items.map((it, i) => (
           <li key={i}>
-            <b>{it.qty}×</b> {it.name}{it.size === 'L' ? ' (L)' : ''}
-            <span className="text-xs text-[#6B6259]"> · {[catName(it.cat), optsText(it)].filter(Boolean).join(' · ')}</span>
+            <b>{it.qty}×</b> <b>{it.name}</b>{it.size === 'L' && <span className="ml-1 rounded bg-[#1F3B2C] px-1.5 py-0.5 text-[10px] font-black text-[#FBF5EA]">LARGE</span>}
+            <span className="text-xs text-[#6B6259]"> · {catName(it.cat)}</span>
+            {optsText(it) && <span className="block text-sm font-bold text-[#C9532D]">{optsText(it)}</span>}
           </li>
         ))}
       </ul>

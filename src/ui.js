@@ -31,6 +31,7 @@ export const unlockAudio = () => {
     if (audio.state === 'suspended') audio.resume();
   } catch { /* no audio */ }
 };
+export const audioReady = () => !!audio && audio.state === 'running';
 export function chime() {
   unlockAudio();
   if (!audio) return;

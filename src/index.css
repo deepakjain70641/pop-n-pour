@@ -18,4 +18,7 @@ input, select, textarea { font-size: 16px; }
 .anim-wiggle { animation: pp-wiggle .6s ease-in-out }
 button { -webkit-tap-highlight-color: transparent; touch-action: manipulation }
 button:active { transform: scale(.97) }
-@media (prefers-reduced-motion: reduce) { .anim-up, .anim-pop, .anim-bump, .anim-float, .anim-wiggle { animation: none } }
+@media (prefers-reduced-motion: reduce) { .anim-up, .anim-pop, .anim-bump, .anim-float, .anim-wiggle, .anim-sheet { animation: none } }
+@keyframes pp-sheet { from { transform: translateY(100%) } to { transform: none } }
+.anim-sheet { animation: pp-sheet .28s cubic-bezier(.2,.8,.2,1) both }
+@media (min-width: 640px) { .anim-sheet { animation: pp-pop .3s cubic-bezier(.2,.8,.2,1) both } }

@@ -41,28 +41,28 @@ export default function App() {
 
   const tab = (id, label, Icon) => (
     <button key={id} onClick={() => go(id)}
-      className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${current === id ? 'bg-[#1F3B2C] text-[#FBF5EA]' : 'text-[#1F3B2C] hover:bg-[#FADCDF]'}`}>
-      {Icon && <Icon className="h-4 w-4" />}{label}
+      aria-label={label} className={`flex min-h-9 items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs sm:px-3 font-bold transition ${current === id ? 'bg-[#1F3B2C] text-[#FBF5EA]' : 'text-[#1F3B2C] hover:bg-[#FADCDF]'}`}>
+      {Icon && <Icon className="h-4 w-4" />}<span className={Icon ? 'hidden sm:inline' : ''}>{label}</span>
     </button>
   );
 
   return (
     <div className="min-h-screen bg-[#FBF5EA] text-[#1F3B2C]">
-      <header ref={hdr} className="sticky top-0 z-40 border-b border-[#F2DED5] bg-[#FBF5EA]/90 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+      <header ref={hdr} style={{ paddingTop: 'env(safe-area-inset-top)' }} className="sticky top-0 z-40 border-b border-[#F2DED5] bg-[#FBF5EA]/90 backdrop-blur">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2 sm:px-4 sm:py-3">
           <button onClick={() => go('kiosk')} className="flex items-center gap-3 text-left">
-            <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#FADCDF] font-serif text-lg font-black">P&amp;p</div>
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#FADCDF] font-serif text-base font-black sm:h-11 sm:w-11 sm:text-lg">P&amp;p</div>
             <div>
-              <h1 className="font-serif text-2xl font-black leading-none">Pop <span className="text-[#E8744F]">&amp;</span> Pour</h1>
-              <p className="text-[10px] font-bold uppercase tracking-[0.25em] text-[#6B6259]">Sip happy · Stay happy ♡</p>
+              <h1 className="whitespace-nowrap font-serif text-lg font-black leading-none sm:text-2xl">Pop <span className="text-[#E8744F]">&amp;</span> Pour</h1>
+              <p className="hidden text-[10px] font-bold uppercase tracking-[0.25em] text-[#6B6259] sm:block">Sip happy · Stay happy ♡</p>
             </div>
           </button>
-          <div className="flex items-center gap-1 rounded-2xl border border-[#F2DED5] bg-[#FFFDF8] p-1">
+          <div className="flex shrink-0 items-center gap-0.5 rounded-2xl sm:gap-1 border border-[#F2DED5] bg-[#FFFDF8] p-1">
             {tab('kiosk', '🥤 Order')}
             {tab('barista', 'Barista', ChefHat)}
             {tab('owner', 'Management', BarChart3)}
             {staff && (
-              <button onClick={logout} title={`Sign out ${staff.email || staff.role}`} className="ml-1 rounded-xl bg-[#FADCDF] px-3 py-2 hover:bg-[#F5C9CE]">
+              <button onClick={logout} title={`Sign out ${staff.email || staff.role}`} aria-label="Sign out" className="flex min-h-9 items-center rounded-xl bg-[#FADCDF] px-2.5 hover:bg-[#F5C9CE]">
                 <LogOut className="h-4 w-4" />
               </button>
             )}
