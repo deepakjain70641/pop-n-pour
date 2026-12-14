@@ -7,7 +7,10 @@ import webpush from 'npm:web-push@3.6.7';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const URL_ = Deno.env.get('SUPABASE_URL')!;
-const admin = createClient(URL_, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
+const named = (k: string) => { try { return JSON.parse(Deno.env.get(k) || '{}').default; } catch { return undefined; } };
+const SECRET = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || named('SUPABASE_SECRET_KEYS');           // old or new key system
+const PUBLIC_KEY = Deno.env.get('SUPABASE_ANON_KEY') || named('SUPABASE_PUBLISHABLE_KEYS');
+const admin = createClient(URL_, SECRET!, { auth: { persistSession: false } });
 const cors = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info',
@@ -30,7 +33,7 @@ async function roleOf(req: Request) {
   if (!token) return null;
   const { data: u } = await admin.auth.getUser(token);
   if (!u?.user) return null;
-  const asUser = createClient(URL_, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: `Bearer ${token}` } }, auth: { persistSession: false } });
+  const asUser = createClient(URL_, PUBLIC_KEY!, { global: { headers: { Authorization: `Bearer ${token}` } }, auth: { persistSession: false } });
   const { data } = await asUser.rpc('staff_role');
   return data as string | null;
 }
