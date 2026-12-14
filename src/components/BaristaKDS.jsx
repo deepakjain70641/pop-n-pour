@@ -103,6 +103,7 @@ export default function BaristaKDS({ onExpired }) {
       </div>
 
       <SoldOutPanel onExpired={onExpired} />
+      <BestsellerPanel onExpired={onExpired} />
     </div>
   );
 }
@@ -175,6 +176,42 @@ function OrderCard({ o, setStatus, busy }) {
         </div>
       )}
     </div>
+  );
+}
+
+// Barista / owner choose which drinks show "🔥 Bestseller" on the menu
+function BestsellerPanel({ onExpired }) {
+  const [menu, setMenu] = useState([]);
+  const [error, setError] = useState('');
+  const load = () => supabase.from('menu_items').select('id,cat,name,bestseller').neq('cat', 'addon').order('sort').then(({ data }) => data && setMenu(data));
+  useEffect(() => { load(); }, []);
+  const toggle = async (m) => {
+    const { error: err } = await supabase.rpc('set_bestseller', { p_id: m.id, p_on: !m.bestseller });
+    if (err && /not authori[sz]ed|jwt/i.test(err.message)) return onExpired?.();
+    setError(err ? err.message : '');
+    load();
+  };
+  const on = menu.filter((m) => m.bestseller).length;
+  return (
+    <details className={`${cls.card} p-4`}>
+      <summary className="cursor-pointer text-sm font-black">🔥 Bestsellers · {on ? `${on} chosen` : 'automatic (top sellers)'}</summary>
+      <p className="mt-1 text-xs text-[#6B6259]">Tap drinks to show the 🔥 Bestseller tag on the menu. If none is chosen, the top sellers are shown automatically.</p>
+      {error && <p className="mt-1 text-xs font-bold text-[#C0392B]">{error}</p>}
+      {CATEGORIES.map((c) => {
+        const list = itemsOf(menu, c.id);
+        if (!list.length) return null;
+        return (
+          <div key={c.id} className="mt-3">
+            <p className={cls.label}>{c.name}</p>
+            <div className="flex flex-wrap gap-1.5">
+              {list.map((m) => (
+                <button key={m.id} onClick={() => toggle(m)} className={`${cls.chip} min-h-9 ${m.bestseller ? 'bg-[#C9532D] text-white' : 'bg-[#F4EBE1]'}`}>{m.bestseller ? '🔥 ' : ''}{m.name}</button>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+    </details>
   );
 }
 

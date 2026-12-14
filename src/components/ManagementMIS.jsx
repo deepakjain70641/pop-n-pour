@@ -530,6 +530,11 @@ function MenuTab() {
   const load = () => supabase.from('menu_items').select('*').order('sort').then(({ data, error }) => { if (error) setMsg(error.message); else setRows(data); });
   useEffect(() => { load(); }, []);
   const edit = (id, k, v) => setRows((r) => r.map((m) => (m.id === id ? { ...m, [k]: v, _dirty: { ...m._dirty, [k]: true } } : m)));
+  const star = async (m) => {
+    const { error } = await supabase.rpc('set_bestseller', { p_id: m.id, p_on: !m.bestseller });
+    setMsg(error ? error.message : `${m.name} ${m.bestseller ? 'no longer' : 'now'} shows 🔥 Bestseller`);
+    if (!error) setRows((r) => r.map((x) => (x.id === m.id ? { ...x, bestseller: !m.bestseller } : x)));
+  };
   const soldOut = async (m) => { // instant, like the barista's buttons
     const { error } = await supabase.rpc('set_sold_out', { p_id: m.id, p_sold_out: !m.sold_out });
     setMsg(error ? error.message : `${m.name} ${m.sold_out ? 'back on the menu' : 'marked sold out'}`);
@@ -565,14 +570,14 @@ function MenuTab() {
   const groups = [...CATEGORIES, { id: 'addon', name: 'Add-ons' }];
   return (
     <div className="space-y-4">
-      <p className="text-xs text-[#6B6259]">Change a name, price or sold-out, then press Save on that drink. Tap a photo to use your own. Customers see changes within a minute.</p>
+      <p className="text-xs text-[#6B6259]">Change a name, price or sold-out, then press Save on that drink. 🔥 Bestseller and Sold out change at once. Tap a photo to use your own. Customers see changes within a minute.</p>
       {msg && <p className="sticky top-[calc(var(--hdr,0px)+0.5rem)] z-10 rounded-xl bg-[#1F3B2C] px-3 py-2 text-xs font-bold text-[#FBF5EA]">{msg}</p>}
       {groups.map((g) => (
         <div key={g.id} className={`${cls.card} overflow-hidden`}>
           <div className="bg-[#F4EBE1] px-3 py-2 text-xs font-black uppercase tracking-widest">{g.name}</div>
           <div className="divide-y divide-[#F2DED5]">
             {itemsOf(rows, g.id).map((m) => (
-              <div key={m.id} className={`grid grid-cols-[64px_1fr] gap-x-3 gap-y-2 p-3 md:grid-cols-[64px_minmax(140px,1fr)_minmax(160px,1.4fr)_auto_auto_auto_auto] md:items-center ${m._dirty ? 'bg-[#FCEBD2]/50' : ''}`}>
+              <div key={m.id} className={`grid grid-cols-[64px_1fr] gap-x-3 gap-y-2 p-3 md:grid-cols-[64px_minmax(140px,1fr)_minmax(160px,1.4fr)_auto_auto_auto_auto_auto] md:items-center ${m._dirty ? 'bg-[#FCEBD2]/50' : ''}`}>
                 {g.id !== 'addon' ? (
                   <label className="row-span-2 block h-16 w-16 cursor-pointer overflow-hidden rounded-xl bg-[#F4EBE1] md:row-span-1" title="Upload your own photo">
                     <img src={photoOf(m)} alt="" className="h-full w-full object-cover" />
@@ -584,6 +589,8 @@ function MenuTab() {
                 <div className="col-span-2 flex flex-wrap items-center gap-2 md:contents">
                   <label className="flex items-center gap-1.5 whitespace-nowrap text-xs font-bold">{g.id === 'addon' ? '₹' : 'Regular ₹'}<input type="number" min="1" inputMode="numeric" value={m.price_r} onChange={(e) => edit(m.id, 'price_r', e.target.value)} className={PRICE} /></label>
                   {g.id !== 'addon' ? <label className="flex items-center gap-1.5 whitespace-nowrap text-xs font-bold">Large ₹<input type="number" min="1" inputMode="numeric" value={m.price_l ?? ''} onChange={(e) => edit(m.id, 'price_l', e.target.value)} className={PRICE} placeholder="—" /></label> : <span />}
+                  {g.id !== 'addon' ? <button type="button" onClick={() => star(m)} title="Show the 🔥 Bestseller tag on the menu"
+                    className={`min-h-10 rounded-xl px-3 text-xs font-bold ${m.bestseller ? 'bg-[#C9532D] text-white' : 'bg-[#F4EBE1]'}`}>{m.bestseller ? '🔥 Bestseller' : '☆ Bestseller'}</button> : <span />}
                   <button type="button" onClick={() => soldOut(m)}
                     className={`min-h-10 rounded-xl px-3 text-xs font-bold ${m.sold_out ? 'bg-[#C0392B] text-white' : 'bg-[#E6F2EC]'}`}>{m.sold_out ? 'Sold out' : 'Available'}</button>
                   <button disabled={!m._dirty} onClick={() => save(m)} className={`${cls.btn} ml-auto min-h-10 md:ml-0`}>Save</button>

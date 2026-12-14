@@ -200,6 +200,8 @@ export default function CustomerKiosk() {
   const needle = q.trim().toLowerCase();
   const sections = CATEGORIES.map((c) => ({ c, items: itemsOf(menu, c.id).filter((m) => !needle || `${m.name} ${m.descr || ''} ${c.name}`.toLowerCase().includes(needle)) }))
     .filter((s) => s.items.length);
+  const chosen = menu.filter((m) => m.bestseller).map((m) => m.id); // picked by barista / owner
+  const bestIds = chosen.length ? chosen : best;                     // none picked → top sellers
   const jump = (id) => document.getElementById(`cat-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
   const cartBody = (
@@ -333,7 +335,7 @@ export default function CustomerKiosk() {
             </div>
             <div className="grid xl:grid-cols-2 xl:gap-x-8">
               {items.map((item) => (
-                <ItemRow key={item.id} item={item} cat={c} best={best.includes(item.id)}
+                <ItemRow key={item.id} item={item} cat={c} best={bestIds.includes(item.id)} boba={c.addons ? addons.filter((a) => !a.sold_out) : []}
                   qty={qtyOf(item.id)} onAdd={() => setSheet({ item, cat: c })} onInc={() => bump(item.id, 1)} onDec={() => bump(item.id, -1)} />
               ))}
             </div>
@@ -416,7 +418,7 @@ const Stepper = ({ qty, onInc, onDec, light, max, disabled }) => (
 );
 
 // One drink in the menu list — details left, photo with ADD / − n + right (Swiggy style)
-function ItemRow({ item, cat, best, qty, onAdd, onInc, onDec }) {
+function ItemRow({ item, cat, best, boba, qty, onAdd, onInc, onDec }) {
   const [broken, setBroken] = useState(false);
   return (
     <div className={`flex gap-3 border-b border-[#F2DED5] py-4 ${item.sold_out ? 'opacity-55' : ''}`}>
@@ -425,6 +427,11 @@ function ItemRow({ item, cat, best, qty, onAdd, onInc, onDec }) {
         <h3 className="text-base font-extrabold leading-snug">{item.name}</h3>
         <p className="mt-0.5 text-sm font-bold">{inr(item.price_r)}{item.price_l != null && <span className="font-semibold text-[#6B6259]"> · Large {inr(item.price_l)}</span>}</p>
         {item.descr && <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-[#6B6259]">{item.descr}</p>}
+        {!item.sold_out && boba.length > 0 && (
+          <button onClick={onAdd} className="mt-1.5 min-h-8 rounded-full bg-[#E6F2EC] px-2.5 text-[11px] font-bold text-[#1F8A4C]">
+            + Add {boba.map((a) => a.name.replace(' Boba', '')).join(' / ')} Boba · {inr(Math.min(...boba.map((a) => Number(a.price_r))))}
+          </button>
+        )}
       </div>
       <div className="relative w-[104px] shrink-0 pb-8">
         <div className="flex h-[96px] w-[104px] items-center justify-center overflow-hidden rounded-2xl text-4xl" style={{ background: cat.color }}>
